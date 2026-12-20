@@ -1,6 +1,10 @@
 # SPDX-FileCopyrightText: The Docling Contributors
 # SPDX-License-Identifier: MIT
 
+import logging
+
+_log = logging.getLogger(__name__)
+
 
 def ocr_engines():
     from docling.models.stages.ocr.auto_ocr_model import OcrAutoModel
@@ -68,17 +72,23 @@ def table_structure_engines():
     from docling.models.stages.table_structure.table_structure_model import (
         TableStructureModel,
     )
-    from docling.models.stages.table_structure.table_structure_model_granite_vision import (
-        GraniteVisionTableStructureModel,
-    )
-    from docling.models.stages.table_structure.table_structure_model_v2 import (
-        TableStructureModelV2,
-    )
 
-    return {
-        "table_structure_engines": [
-            TableStructureModel,
+    engines = [TableStructureModel]
+    try:
+        from docling.models.stages.table_structure.table_structure_model_v2 import (
             TableStructureModelV2,
+        )
+
+        engines.append(TableStructureModelV2)
+    except ImportError:
+        _log.debug("TableStructureModelV2 is unavailable", exc_info=True)
+    try:
+        from docling.models.stages.table_structure.table_structure_model_granite_vision import (
             GraniteVisionTableStructureModel,
-        ]
-    }
+        )
+
+        engines.append(GraniteVisionTableStructureModel)
+    except ImportError:
+        _log.debug("GraniteVisionTableStructureModel is unavailable", exc_info=True)
+
+    return {"table_structure_engines": engines}
