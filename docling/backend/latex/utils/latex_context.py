@@ -170,6 +170,14 @@ def _build_context_db() -> Any:
         macros=[MacroSpec("href", "[{{")],
         prepend=True,
     )
+    # pylatexenc does not know the arguments of the counter macros, so they
+    # would stay in the body and be read as text. A counter change prints
+    # nothing where it is written.
+    db.add_context_category(
+        "docling-counters",
+        macros=[MacroSpec("addtocounter", "{{"), MacroSpec("stepcounter", "{")],
+        prepend=True,
+    )
     # Consume \tabularnewline's optional star and length so they do not enter cells.
     db.add_context_category(
         "docling-tabularnewline",

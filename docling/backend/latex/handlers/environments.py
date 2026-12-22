@@ -454,8 +454,9 @@ class EnvironmentHandlerMixin:
 
         The counter starts at 1, at the ``start`` of enumitem, or after the
         last item of the previous ``enumerate`` with enumitem's ``resume``.
-        A ``\\setcounter`` of the counter of the list level (``enumi`` to
-        ``enumiv``) sets it before the next ``\\item``.
+        A ``\\setcounter``, ``\\addtocounter`` or ``\\stepcounter`` of the
+        counter of the list level (``enumi`` to ``enumiv``) changes it before
+        the next ``\\item``.
 
         docling-core numbers an item without a marker by its position in the
         list group. The items only get a marker when the numbers differ from
@@ -466,14 +467,14 @@ class EnvironmentHandlerMixin:
             _ENUMERATE_COUNTERS[depth] if depth < len(_ENUMERATE_COUNTERS) else None
         )
         value = self._enumerate_start(node) - 1
-        value = self._apply_setcounter(leading, counter, value)
+        value = self._apply_counter(leading, counter, value)
         # Stray text before the first ``\item`` takes the first numbers.
         numbers = list(range(value + 1, value + stray_count + 1))
         value += stray_count
         for item_nodes in items:
             value += 1
             numbers.append(value)
-            value = self._apply_setcounter(item_nodes, counter, value)
+            value = self._apply_counter(item_nodes, counter, value)
         self._enumerate_resume_value = value
 
         if numbers == list(range(1, len(numbers) + 1)):
@@ -504,14 +505,18 @@ class EnvironmentHandlerMixin:
         return start
 
     @staticmethod
-    def _apply_setcounter(nodes: list, counter: str | None, value: int) -> int:
-        """Return the counter value after the ``\\setcounter`` of ``counter`` in ``nodes``."""
+    def _apply_counter(nodes: list, counter: str | None, value: int) -> int:
+        """Return the counter value after the counter macros in ``nodes``.
+
+        ``\\setcounter`` sets it, ``\\addtocounter`` adds to it and
+        ``\\stepcounter`` adds one.
+        """
         if counter is None:
             return value
         for n in nodes:
             if not (
                 isinstance(n, LatexMacroNode)
-                and n.macroname == "setcounter"
+                and n.macroname in ("setcounter", "addtocounter", "stepcounter")
                 and n.nodeargd
             ):
                 continue
@@ -519,11 +524,19 @@ class EnvironmentHandlerMixin:
                 arg.latex_verbatim().strip("{} \t\n") if arg is not None else ""
                 for arg in n.nodeargd.argnlist
             ]
+            if n.macroname == "stepcounter":
+                if args and args[-1] == counter:
+                    value += 1
+                continue
             if len(args) < 2 or args[-2] != counter:
                 continue
             number = _parse_int(args[-1])
-            if number is not None:
+            if number is None:
+                continue
+            if n.macroname == "setcounter":
                 value = number
+            else:
+                value += number
         return value
 
     def _splice_list_inputs(self, nodes) -> list:
