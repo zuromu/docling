@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Type, get_args
 
 import numpy
-from docling_core.types.doc import BoundingBox, CoordOrigin
 from docling_core.types.doc.page import TextCell
 from PIL import Image
 
@@ -33,7 +32,10 @@ from docling.utils.ocr_language import (
     OcrLanguageResolver,
     OcrLanguageSupport,
 )
-from docling.utils.orientation import ocr_box_to_bounding_rectangle
+from docling.utils.orientation import (
+    normalize_vertical_ocr_quad,
+    ocr_quad_to_bounding_rectangle,
+)
 from docling.utils.profiling import TimeRecorder
 from docling.utils.utils import download_url_with_progress, safe_version
 
@@ -817,17 +819,9 @@ class RapidOcrModel(BaseOcrModel):
                                     orig=line[1],
                                     confidence=line[2],
                                     from_ocr=True,
-                                    rect=ocr_box_to_bounding_rectangle(
-                                        # Corners 0 and 2 of RapidOCR's quadrilateral
-                                        # span the line box
-                                        BoundingBox.from_tuple(
-                                            coord=(
-                                                line[0][0][0],
-                                                line[0][0][1],
-                                                line[0][2][0],
-                                                line[0][2][1],
-                                            ),
-                                            origin=CoordOrigin.TOPLEFT,
+                                    rect=ocr_quad_to_bounding_rectangle(
+                                        normalize_vertical_ocr_quad(
+                                            [(point[0], point[1]) for point in line[0]]
                                         ),
                                         original_offset=ocr_rect,
                                         scale=self.scale,
