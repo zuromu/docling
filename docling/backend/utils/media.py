@@ -104,7 +104,13 @@ def media_location(ref: MediaRef) -> str:
 
 def media_file_name(location: str) -> str:
     """Return the file name in a package path, a URL or a Windows path."""
-    return PurePosixPath(urlparse(location).path.replace("\\", "/")).name
+    if "://" in location:
+        # URL - use urlparse to properly extract path, removing query and fragment
+        return PurePosixPath(urlparse(location).path.replace("\\", "/")).name
+    else:
+        # Local path or Windows path - use PurePosixPath directly
+        # This correctly preserves # and ? in filenames for local paths
+        return PurePosixPath(location).name
 
 
 def load_linked_media(
