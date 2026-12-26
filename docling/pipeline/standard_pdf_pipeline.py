@@ -419,19 +419,53 @@ class ThreadedPipelineStage:
                 _log.error(
                     "Stage %s failed for run %d: %s", self.name, rid, exc, exc_info=True
                 )
-                for it in good:
-                    it.is_failed = True
-                    it.error = exc
-                    it.failure = _make_error_item(
-                        component_type=DoclingComponentType.MODEL,
-                        module_name=self.name,
-                        error=exc,
-                        category=STAGE_FAILURE_CATEGORY.get(
-                            self.name, FailureCategory.UNKNOWN
-                        ),
-                        page_no=it.page_no,
-                    )
-                result.extend(items)
+                if len(good) > 1:
+                    result.extend(it for it in items if it.is_failed)
+                    for it in good:
+                        try:
+                            page = it.payload
+                            if page is None:
+                                raise RuntimeError("Page payload is None")
+                            processed_pages = self._run_model(it.conv_res, [page])
+                            if len(processed_pages) != 1:
+                                raise RuntimeError(
+                                    f"Model {self.name} returned wrong number of pages"
+                                )
+                            result.append(
+                                ThreadedItem(
+                                    payload=processed_pages[0],
+                                    run_id=rid,
+                                    page_no=it.page_no,
+                                    conv_res=it.conv_res,
+                                )
+                            )
+                        except Exception as page_exc:
+                            it.is_failed = True
+                            it.error = page_exc
+                            it.failure = _make_error_item(
+                                component_type=DoclingComponentType.MODEL,
+                                module_name=self.name,
+                                error=page_exc,
+                                category=STAGE_FAILURE_CATEGORY.get(
+                                    self.name, FailureCategory.UNKNOWN
+                                ),
+                                page_no=it.page_no,
+                            )
+                            result.append(it)
+                else:
+                    for it in good:
+                        it.is_failed = True
+                        it.error = exc
+                        it.failure = _make_error_item(
+                            component_type=DoclingComponentType.MODEL,
+                            module_name=self.name,
+                            error=exc,
+                            category=STAGE_FAILURE_CATEGORY.get(
+                                self.name, FailureCategory.UNKNOWN
+                            ),
+                            page_no=it.page_no,
+                        )
+                    result.extend(items)
         return result
 
     # -------------------------------------------------------------- _emit()
@@ -587,17 +621,46 @@ class PreprocessThreadedStage(ThreadedPipelineStage):
                     exc,
                     exc_info=False,
                 )
-                for it, _ in valid:
-                    it.is_failed = True
-                    it.error = exc
-                    it.failure = _make_error_item(
-                        component_type=DoclingComponentType.MODEL,
-                        module_name=self.name,
-                        error=exc,
-                        category=FailureCategory.UNKNOWN,
-                        page_no=it.page_no,
-                    )
-                result.extend(it for it, _ in valid)
+                if len(valid) > 1:
+                    result.extend(it for it in items if it.is_failed)
+                    for it, page in valid:
+                        try:
+                            processed = list(self.model(it.conv_res, [page]))  # type: ignore[arg-type]
+                            if len(processed) != 1:
+                                raise RuntimeError(
+                                    "PagePreprocessingModel returned unexpected number of pages"
+                                )
+                            result.append(
+                                ThreadedItem(
+                                    payload=processed[0],
+                                    run_id=rid,
+                                    page_no=it.page_no,
+                                    conv_res=it.conv_res,
+                                )
+                            )
+                        except Exception as page_exc:
+                            it.is_failed = True
+                            it.error = page_exc
+                            it.failure = _make_error_item(
+                                component_type=DoclingComponentType.MODEL,
+                                module_name=self.name,
+                                error=page_exc,
+                                category=FailureCategory.UNKNOWN,
+                                page_no=it.page_no,
+                            )
+                            result.append(it)
+                else:
+                    for it, _ in valid:
+                        it.is_failed = True
+                        it.error = exc
+                        it.failure = _make_error_item(
+                            component_type=DoclingComponentType.MODEL,
+                            module_name=self.name,
+                            error=exc,
+                            category=FailureCategory.UNKNOWN,
+                            page_no=it.page_no,
+                        )
+                    result.extend(it for it, _ in valid)
         return result
 
 

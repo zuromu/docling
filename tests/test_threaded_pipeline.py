@@ -610,3 +610,31 @@ def test_threaded_pipeline_parallel_conversions_use_separate_model_threads():
     parallel.clear()
     converter.convert(_SINGLE_FILE, raises_on_error=True, page_range=(1, 1))
     assert len(layout_threads) == 2  # the next document reuses an idle set
+
+
+def test_threaded_pipeline_batch_failure_isolates_bad_page():
+    def ocr(conv_res, pages):
+        for p in pages:
+            if p.page_no == 2:
+                raise RuntimeError("page 2 is bad")
+        return pages
+
+    stage = ThreadedPipelineStage(
+        name="ocr",
+        model=ocr,
+        batch_size=4,
+        batch_timeout=0.01,
+        queue_max_size=8,
+    )
+    items = [
+        ThreadedItem(payload=Page(page_no=n), run_id=1, page_no=n, conv_res=None)
+        for n in (1, 2, 3, 4)
+    ]
+    out = stage._process_batch(items)
+
+    assert {i.page_no: i.is_failed for i in out} == {
+        1: False,
+        2: True,
+        3: False,
+        4: False,
+    }
