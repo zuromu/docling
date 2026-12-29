@@ -52,7 +52,7 @@ from docling_core.types.doc import (
     TabularChartMetaField,
     TextItem,
 )
-from docling_core.types.doc.document import ContentLayer, Formatting
+from docling_core.types.doc.document import ContentLayer, Formatting, Script
 from lxml import etree
 from PIL import Image, UnidentifiedImageError
 from pydantic import AnyUrl
@@ -1358,20 +1358,38 @@ class MsPowerpointDocumentBackend(DeclarativeDocumentBackend, PaginatedDocumentB
         not set them, because PowerPoint can inherit the value from the paragraph,
         the placeholder, the layout or the theme. Such a value is reported as
         `False`, so a run that inherits bold is not reported as bold. Strikethrough
-        and script are not read: the public `Font` API of python-pptx does not
-        expose them, so they keep the `Formatting` defaults.
+        and script are read from the run properties (`a:rPr`), because the public
+        `Font` API of python-pptx does not expose them.
 
         Args:
             run: The run to read.
 
         Returns:
-            The bold, italic and underline state as set on the run.
+            The formatting state as set on the run.
         """
         font = run.font
+        rPr = run._r.rPr
+        strike = rPr.get("strike") if rPr is not None else None
+        baseline = rPr.get("baseline") if rPr is not None else None
+
+        strikethrough = strike not in (None, "noStrike")
+        try:
+            baseline_val = int(baseline) if baseline is not None else 0
+        except ValueError:
+            baseline_val = 0
+        if baseline_val > 0:
+            script = Script.SUPER
+        elif baseline_val < 0:
+            script = Script.SUB
+        else:
+            script = Script.BASELINE
+
         return Formatting(
             bold=bool(font.bold),
             italic=bool(font.italic),
             underline=bool(font.underline),
+            strikethrough=strikethrough,
+            script=script,
         )
 
     def _get_run_hyperlink_target(self, run: _Run) -> Optional[Union[AnyUrl, Path]]:

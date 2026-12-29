@@ -82,6 +82,52 @@ def test_pptx_preserves_run_level_formatting_and_hyperlinks(tmp_path: Path):
     ]
 
 
+def test_pptx_preserves_strikethrough_and_script(tmp_path: Path):
+    """Strikethrough and sub/superscript set on a run are kept."""
+
+    prs = Presentation()
+    _, frame = _text_frame(prs)
+
+    def add_line(paragraph, runs: list[tuple[str, dict[str, str]]]) -> None:
+        for text, attrs in runs:
+            run = paragraph.add_run()
+            run.text = text
+            for name, value in attrs.items():
+                run._r.get_or_add_rPr().set(name, value)
+
+    add_line(
+        frame.paragraphs[0],
+        [("Price: ", {}), ("100 euro", {"strike": "sngStrike"}), (" 80 euro", {})],
+    )
+    add_line(
+        frame.add_paragraph(),
+        [
+            ("10", {}),
+            ("6", {"baseline": "30000"}),
+            (" and H", {}),
+            ("2", {"baseline": "-25000"}),
+            ("O", {}),
+        ],
+    )
+
+    doc = _convert(prs, tmp_path / "run_strike_script.pptx")
+
+    assert [
+        (item.text, item.formatting.strikethrough, item.formatting.script.value)
+        for item in doc.texts
+        if item.text
+    ] == [
+        ("Price: ", False, "baseline"),
+        ("100 euro", True, "baseline"),
+        (" 80 euro", False, "baseline"),
+        ("10", False, "baseline"),
+        ("6", False, "super"),
+        (" and H", False, "baseline"),
+        ("2", False, "sub"),
+        ("O", False, "baseline"),
+    ]
+
+
 @pytest.mark.parametrize("listed", [False, True])
 def test_pptx_runs_keep_whitespace_and_trim_only_the_block_edges(
     tmp_path: Path, listed: bool
